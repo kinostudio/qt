@@ -20,6 +20,11 @@ async function fillClientFields(page,submission) {
     if(!image.naturalWidth || !image.naturalHeight || image.naturalWidth>4096 || image.naturalHeight>4096 || image.naturalWidth*image.naturalHeight>4000000) throw new Error('SIGNING_IMAGE_DIMENSIONS');
     image.style.cssText='max-width:95%;max-height:27mm;object-fit:contain;position:relative;z-index:4';
     signatures[0].replaceChildren(image);
+    const rect=image.getBoundingClientRect(),scale=Math.min(1,rect.width>0?rect.width*2/image.naturalWidth:1,rect.height>0?rect.height*2/image.naturalHeight:1);
+    if(scale<1) {
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);image.src=canvas.toDataURL('image/png');await image.decode();
+    }
   },submission||null);
 }
 

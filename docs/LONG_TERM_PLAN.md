@@ -168,3 +168,9 @@
 - 89單元與正式未登入／客戶來源隔離檢查通過，沒有正式簽署或Browser Run工作；真實Google帳號及非業務報價正式產檔驗收仍待進行。不要沿用舊DNS未設定或旗標false紀錄。
 
 已建立本對話 active goal；沿用並更新此對話既有 heartbeat `automation-6`，每小時續作一個安全工作批次。需本機 Codex 能執行；不代表離線雲端常駐服務。需使用者授權的步驟記錄並請求，不擅自繞過。
+
+### 2026-11-29 可填寫 PDF 體積優化
+
+- 可填寫 PDF 不再嵌入完整繁中字型，欄位由 PDF 閱讀器／裝置提供字型；一般報價圖片縮至列印顯示尺寸 2 倍，不透明照片轉 JPEG，透明印章維持 PNG，SVG 保留向量。客戶簽署 PDF 的上傳簽名圖亦縮至顯示尺寸 2 倍。
+- passed：表單單元測試、圖片 Chromium 測試、PDF.js 中文填寫／儲存／回讀、快速／詳細 PDF 尺寸及完整隔離簽署流程；快速／詳細填寫 PDF 約 0.50／0.63 MiB，簽署版約 0.57／0.69 MiB。Worker dry-run 通過，983.63 KiB／gzip 186.36 KiB；bindings 維持原設定，未執行 D1 migration 或雲端資料寫入。
+- GitHub main 推送後待驗證 Pages 部署；Worker 正式部署尚未執行，因 Wrangler 登入權杖已過期。下一步需重新授權 Cloudflare，再以 `--keep-vars` 部署 Worker 並驗證正式簽署 PDF；部署前不宣稱完成。

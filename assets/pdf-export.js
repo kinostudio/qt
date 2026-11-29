@@ -1,30 +1,63 @@
 /* Serialize the browser's existing print pages; Chromium renders the PDF. */
 (() => {
     'use strict';
-    async function inlineImage(source, target, rasterize) {
-        await source.decode();
-        if(rasterize) {
-            if(!source.naturalWidth || !source.naturalHeight || source.naturalWidth>4096 || source.naturalHeight>4096 || source.naturalWidth*source.naturalHeight>4000000) throw new Error('圖片尺寸超過簽署上限。');
-            const canvas=document.createElement('canvas');canvas.width=source.naturalWidth;canvas.height=source.naturalHeight;
-            canvas.getContext('2d').drawImage(source,0,0);target.src=canvas.toDataURL('image/png');target.removeAttribute('srcset');return;
-        }
-        if (source.currentSrc.startsWith('data:')) { target.src = source.currentSrc; return; }
-        const response = await fetch(source.currentSrc);
-        if (!response.ok) throw new Error('報價圖片載入失敗');
-        const blob = await response.blob();
-        target.src = await new Promise((resolve, reject) => {
+    async function blobDataUrl(blob) {
+        return await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result);
             reader.onerror = reject;
             reader.readAsDataURL(blob);
         });
+    }
+    async function decodeImageBlob(blob) {
+        try {
+            const bitmap=await createImageBitmap(blob);
+            return {drawable:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};
+        } catch {
+            const url=URL.createObjectURL(blob),image=new Image();image.src=url;
+            try { await image.decode();return {drawable:image,width:image.naturalWidth,height:image.naturalHeight,close:()=>URL.revokeObjectURL(url)}; }
+            catch(error) { URL.revokeObjectURL(url);throw error; }
+        }
+    }
+    async function inlineImage(source, target, rasterize) {
+        await source.decode();
+        if(rasterize) {
+            if(!source.naturalWidth || !source.naturalHeight || source.naturalWidth>4096 || source.naturalHeight>4096 || source.naturalWidth*source.naturalHeight>4000000) throw new Error('圖片尺寸超過簽署上限。');
+            const response=await fetch(source.currentSrc || source.src);
+            if(!response.ok) throw new Error('報價圖片載入失敗');
+            const blob=await response.blob();
+            if(rasterize==='auto' && blob.type.startsWith('image/svg+xml')) { target.src=await blobDataUrl(blob);target.removeAttribute('srcset');return; }
+            const bitmap=await decodeImageBlob(blob),rect=source.getBoundingClientRect();
+            const displayScale=Math.min(rect.width/bitmap.width,rect.height/bitmap.height);
+            const scale=Math.min(1,Number.isFinite(displayScale)&&displayScale>0?displayScale*2:1,4096/bitmap.width,4096/bitmap.height,Math.sqrt(4000000/(bitmap.width*bitmap.height)));
+            const width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
+            const resized=width!==bitmap.width || height!==bitmap.height;
+            if(!resized && (rasterize===true && blob.type==='image/png')) { bitmap.close();target.src=await blobDataUrl(blob);target.removeAttribute('srcset');return; }
+            const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+            const context=canvas.getContext('2d',{willReadFrequently:rasterize==='auto'});context.drawImage(bitmap.drawable,0,0,width,height);bitmap.close();
+            let mime='image/png';
+            if(rasterize==='auto') {
+                if(blob.type==='image/jpeg') mime='image/jpeg';
+                else {
+                    const pixels=context.getImageData(0,0,width,height).data;
+                    let opaque=true;for(let i=3;i<pixels.length;i+=4) if(pixels[i]!==255) {opaque=false;break;}
+                    if(opaque) mime='image/jpeg';
+                }
+                if(!resized && mime===blob.type) {target.src=await blobDataUrl(blob);target.removeAttribute('srcset');return;}
+            }
+            target.src=canvas.toDataURL(mime,mime==='image/jpeg'?.88:undefined);target.removeAttribute('srcset');return;
+        }
+        const response = await fetch(source.currentSrc);
+        if (!response.ok) throw new Error('報價圖片載入失敗');
+        target.src = await blobDataUrl(await response.blob());
         target.removeAttribute('srcset');
     }
     async function serialize(root, quotationId, options={}) {
         const copy = root.cloneNode(true);
         copy.classList.remove('print-pagination-measuring');
         copy.style.cssText = '';
-        await Promise.all([...root.querySelectorAll('img')].map((image, index) => inlineImage(image, copy.querySelectorAll('img')[index],options.rasterizeImages===true)));
+        const rasterize=options.rasterizeImages===false?false:(options.rasterizeImages===true?true:'auto');
+        await Promise.all([...root.querySelectorAll('img')].map((image, index) => inlineImage(image, copy.querySelectorAll('img')[index],rasterize)));
         const sources = root.querySelectorAll('input,textarea,select');
         copy.querySelectorAll('input,textarea,select').forEach((field, index) => {
             const source = sources[index];
@@ -69,9 +102,7 @@
                     const fields=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encodedFields),c=>c.charCodeAt(0))));
                     if (fields.length) {
                         if (!window.KinoPdfForm) throw new Error('可填寫 PDF 模組尚未載入，請重新整理。');
-                        const font=await fetch(new URL('./assets/pdf/NotoSansTC-Regular.ttf',document.baseURI));
-                        if (!font.ok) throw new Error('PDF 中文字型載入失敗。');
-                        const bytes=await window.KinoPdfForm.addClientFields(await blob.arrayBuffer(),fields,await font.arrayBuffer());
+                        const bytes=await window.KinoPdfForm.addClientFields(await blob.arrayBuffer(),fields);
                         blob=new Blob([bytes],{type:'application/pdf'});
                     }
                 }

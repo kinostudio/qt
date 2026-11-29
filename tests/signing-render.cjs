@@ -38,9 +38,9 @@ const path=require('node:path');
     await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'快速報價',exact:true}).first().waitFor({timeout:45000});
     const signatureImage=await page.evaluate(()=>{
-      const c=document.createElement('canvas');c.width=240;c.height=90;
-      const x=c.getContext('2d');x.strokeStyle='#105482';x.lineWidth=4;x.strokeRect(5,5,230,80);
-      x.font='28px sans-serif';x.fillStyle='#105482';x.fillText('TEST ONLY',25,55);return c.toDataURL();
+      const c=document.createElement('canvas');c.width=2400;c.height=900;
+      const x=c.getContext('2d');x.strokeStyle='#105482';x.lineWidth=40;x.strokeRect(50,50,2300,800);
+      x.font='280px sans-serif';x.fillStyle='#105482';x.fillText('TEST ONLY',250,550);return c.toDataURL();
     });
     fs.mkdirSync('tmp/pdfs',{recursive:true});
     for(const type of ['quick','detailed']) {
@@ -59,9 +59,12 @@ const path=require('node:path');
       const unchanged=()=>p.evaluate(()=>{const copy=document.body.cloneNode(true);copy.querySelectorAll('[data-pdf-client-field],[data-signing-client-signature]').forEach(n=>n.replaceChildren());return copy.innerText||copy.textContent;});
       const originalText=await unchanged();
       const bytes=await renderSigningPdf(adapter,snapshot,submission,font);
+      assert.ok(bytes.length<2*1024*1024,'signed PDF should stay below 2 MiB after signature-image downsampling');
       assert.equal(await unchanged(),originalText,'Only client fields and signature may change');
       assert.deepEqual(await p.locator('[data-pdf-client-field]').allTextContents(),Object.values(submission).slice(0,4));
       assert.equal(await p.locator('[data-signing-client-signature] img').count(),1);
+      const signatureSize=await p.locator('[data-signing-client-signature] img').evaluate(image=>({natural:[image.naturalWidth,image.naturalHeight],display:[image.getBoundingClientRect().width,image.getBoundingClientRect().height]}));
+      assert.ok(signatureSize.natural[0]<=signatureSize.display[0]*2+1 && signatureSize.natural[1]<=signatureSize.display[1]*2+1,'uploaded signature must be downsampled to 2x its print box');
       const originalPdf=await PDFDocument.load(before),signedPdf=await PDFDocument.load(bytes);
       assert.equal(signedPdf.getPageCount(),originalPdf.getPageCount(),'Signing must not add pages');
       assert.equal(signedPdf.getForm().getFields().length,0,'Final signed document is not an editable form');

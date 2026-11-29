@@ -9,7 +9,7 @@
 
 瀏覽器傳送現有列印樹至原本的 PDF API。Worker 在列印樣式、字型和分頁完成後，量測帶有 `data-pdf-client-field` 的表格格子，再輸出 PDF 與 Base64 編碼的欄位座標／預填值回應標頭。這些內容與原本報價相同，回應設為 `no-store`，不記錄進 D1／R2。
 
-瀏覽器以自託管 `assets/pdf-form.js` 加入欄位及完整中文字型。此步在使用者裝置執行，不增加 Worker 字型處理的 CPU 負擔；PDF 檔案大小和裝置記憶體用量會增加。PDF 閱讀器編輯字型使用 Unicode CID 對應，避免新增中文字出現錯字。
+瀏覽器以自託管 `assets/pdf-form.js` 加入欄位，不再把完整繁中字型嵌入 PDF；填寫欄位使用閱讀器／裝置的中文字型替代，因此字體可能與報價正文不同。可填寫 PDF 的印章及點陣圖片會依實際版面尺寸縮小，照片以 JPEG 品質壓縮，透明圖仍保留透明背景；向量 SVG 保持向量格式。
 
 舊版前端不送 `editableClientFields: true`，Worker 不移除原有表格文字、不產生欄位資訊，維持一般 PDF。
 
@@ -17,7 +17,8 @@
 
 在 `cloud-sync` 執行 `npm run build:pdf-form` 更新瀏覽器套件，輸出需隨前端提交。
 
-- `node --test tests/*.test.mjs`：表單結構、預填值、中文字型、舊版呼叫及 API 保護。
+- `node --test tests/*.test.mjs`：表單結構、預填值、中文字值、舊版呼叫及 API 保護。
+- `node tests/pdf-export-images.cjs`：隔離 Chromium 驗證圖片依輸出版面縮放、透明圖保留透明度及不透明 PNG 壓縮。
 - PowerShell：`$env:TEST_PDF='1'; node tests/mobile-sync-mock.cjs`：隔離雲端回應、實際 Chromium 列印、快速報價 100%／70% 與詳細報價 85%。
 - `node tests/pdf-form-reader.cjs`：以隔離的 PDF.js 閱讀器填寫並儲存中文。
 - 使用 bundled Python 執行 `tests/pdf-form-verify.py`：獨立檢查 canonical fields、widgets、appearance 與中文存檔值，再以 Poppler 渲染圖像檢查對齊。

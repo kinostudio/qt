@@ -1,4 +1,5 @@
 const fs=require('node:fs');
+const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
@@ -14,6 +15,7 @@ const {chromium}=require('playwright');
   });
   await page.goto('https://reader.test/');
   for(const file of ['client-form-quick','client-form-quick-70','client-form-detailed-85']) {
+    assert.ok(fs.statSync('tmp/pdfs/'+file+'.pdf').size<2*1024*1024,'downloaded form PDF should stay below 2 MiB');
     const result=await page.evaluate(async file=>{
       const {getDocument,GlobalWorkerOptions}=await import('/lib/build/pdf.mjs');
       GlobalWorkerOptions.workerSrc='/lib/build/pdf.worker.mjs';
@@ -26,7 +28,9 @@ const {chromium}=require('playwright');
       await pdf.destroy();
       return await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(new Blob([bytes]));});
     },file);
-    fs.writeFileSync('tmp/pdfs/'+file+'-reader-filled.pdf',Buffer.from(result,'base64'));
+    const filled=Buffer.from(result,'base64');
+    assert.ok(filled.length<2*1024*1024,'PDF reader save should not re-embed the full CJK font');
+    fs.writeFileSync('tmp/pdfs/'+file+'-reader-filled.pdf',filled);
     console.log('PASS browser PDF reader fills and saves Chinese:',file);
   }
   await browser.close();

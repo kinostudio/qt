@@ -115,7 +115,7 @@ const {DatabaseSync}=require('node:sqlite');
       const clientDownload=client.waitForEvent('download');await client.locator('#download').click();await(await clientDownload).saveAs(`tmp/pdfs/e2e-${type}-client.pdf`);
       await editor.getByRole('button',{name:'客戶簽署',exact:true}).click();await manager.getByRole('status').filter({hasText:'可準備本份報價'}).waitFor();const card=manager.locator('article').filter({has:editor.getByRole('heading',{name:q.header.quotationId,exact:true})});
       const ownerDownload=editor.waitForEvent('download');await card.getByRole('button',{name:'下載已簽 PDF',exact:true}).click();await(await ownerDownload).saveAs(`tmp/pdfs/e2e-${type}-owner.pdf`);
-      const clientBytes=fs.readFileSync(`tmp/pdfs/e2e-${type}-client.pdf`),ownerBytes=fs.readFileSync(`tmp/pdfs/e2e-${type}-owner.pdf`);assert.deepEqual(clientBytes,ownerBytes);
+      const clientBytes=fs.readFileSync(`tmp/pdfs/e2e-${type}-client.pdf`),ownerBytes=fs.readFileSync(`tmp/pdfs/e2e-${type}-owner.pdf`);assert.ok(clientBytes.length<2*1024*1024,'signed PDF should stay below 2 MiB');assert.deepEqual(clientBytes,ownerBytes);
       assert.deepEqual(clientBytes,previewBytes);assert.equal(renderCalls,beforeOwner+2,'final confirmation and retry must not render again');
       const signed=sql.prepare('SELECT * FROM quote_signing_requests WHERE id=?').get(row.id);assert.equal(await signingSha256(clientBytes),signed.signed_pdf_sha256);assert.deepEqual(objects.get(row.snapshot_key).bytes,frozen);
       const pdf=await PDFDocument.load(clientBytes);assert.equal(pdf.getPageCount(),type==='quick'?1:2);assert.equal(pdf.getForm().getFields().length,0);
